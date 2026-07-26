@@ -177,7 +177,8 @@
     document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
   }
   function applyFilter() {
-    var q = ($("#q") ? $("#q").value : "").toLowerCase(), sf = $("#statusfilter") ? $("#statusfilter").value : "all";
+    var sfEl = document.querySelector("#statusfilter .chip-btn.on");
+    var q = ($("#q") ? $("#q").value : "").toLowerCase(), sf = sfEl ? sfEl.dataset.val : "all";
     document.querySelectorAll(".group").forEach(function (g) {
       var catOk = !cat || g.dataset.cat === cat, any = false;
       g.querySelectorAll(".srv").forEach(function (r) {
@@ -275,7 +276,15 @@
 
   /* ---------- static-chrome interactions (bound once) ---------- */
   document.querySelectorAll("[data-view]").forEach(function (b) { b.addEventListener("click", function () { view = b.dataset.view; localStorage.setItem("fleet-view", view); applyView(); }); });
-  (function () { var q = $("#q"), sf = $("#statusfilter"); if (q) q.addEventListener("input", applyFilter); if (sf) sf.addEventListener("change", applyFilter); })();
+  (function () {
+    var q = $("#q"), sf = $("#statusfilter");
+    if (q) q.addEventListener("input", applyFilter);
+    if (sf) sf.addEventListener("click", function (e) {
+      var c = e.target.closest(".chip-btn"); if (!c) return;
+      sf.querySelectorAll(".chip-btn").forEach(function (x) { x.classList.toggle("on", x === c); });
+      applyFilter();
+    });
+  })();
   document.querySelectorAll(".navf").forEach(function (a) { a.addEventListener("click", function (e) { e.preventDefault(); cat = a.dataset.cat; document.querySelectorAll(".navf").forEach(function (x) { x.classList.toggle("active", x === a); }); applyFilter(); document.body.classList.remove("nav-open"); }); });
   document.addEventListener("click", function (e) { document.querySelectorAll("details.menu[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); }); });
   (function () { var tb = $("#themebtn"); if (tb) tb.addEventListener("click", function () { var dk = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = dk; try { localStorage.setItem("fleet-theme", dk); } catch (e) {} }); })();
