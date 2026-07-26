@@ -179,14 +179,27 @@
   function applyFilter() {
     var sfEl = document.querySelector("#statusfilter .chip-btn.on");
     var q = ($("#q") ? $("#q").value : "").toLowerCase(), sf = sfEl ? sfEl.dataset.val : "all";
+    var anyVisible = false;
     document.querySelectorAll(".group").forEach(function (g) {
       var catOk = !cat || g.dataset.cat === cat, any = false;
       g.querySelectorAll(".srv").forEach(function (r) {
         var show = catOk && r.dataset.name.toLowerCase().indexOf(q) > -1 && (sf === "all" || r.dataset.state === sf);
-        r.classList.toggle("hide", !show); if (show) any = true;
+        r.classList.toggle("hide", !show); if (show) { any = true; anyVisible = true; }
       });
       g.classList.toggle("hide", !(catOk && any));
     });
+    var fe = document.getElementById("filterEmpty");
+    if (fe) {
+      fe.classList.toggle("hide", anyVisible);
+      if (!anyVisible) {
+        var msg = q ? 'No apps match “' + q + '”'
+          : sf === "running" ? "No running apps"
+          : sf === "stopped" ? "No stopped apps"
+          : "No apps to show";
+        fe.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>' +
+          '<div><b>' + msg + '</b><span>Try a different filter or search.</span></div>';
+      }
+    }
   }
   function attachSpark() {
     var spark = $(".spark"); if (!spark || spark._s) return; spark._s = 1;
