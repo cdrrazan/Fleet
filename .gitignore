@@ -1,0 +1,7 @@
+# Fleet Pro — COMMERCIAL. Delivered separately (private repo / Gumroad zip).
+# NEVER commit this into the public Fleet repo — it would give the paid pack away.
+pro/
+
+# junk
+.DS_Store
+Thumbs.db
