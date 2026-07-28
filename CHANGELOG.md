@@ -2,6 +2,43 @@
 
 All notable changes to Fleet are documented here. Format: [Keep a Changelog](https://keepachangelog.com/); versioning: [SemVer](https://semver.org/).
 
+## [1.6.0] — 2026-07-28
+
+### Added
+- **Featured apps** — a pinned strip of up to **two** highlighted apps between the
+  stat gauges and the Applications list. **Star any app card** to feature it
+  (persisted to `localStorage` `fleet-favorites`); `featured: true` in the data
+  is the initial pick, falling back to the first two non-worker apps. Each card
+  shows status, reachability, live CPU/MEM/uptime, and quick start/stop + detail.
+  New `.feat` / `.featcard` / `.favbtn` styles.
+
+## [1.5.0] — 2026-07-27
+
+### Changed
+- **Compact sidebar Alerts box** — the Test-alert button now sits inline with the
+  label (one tight row instead of a full-width button), roughly halving its
+  height. New `.btn-xs` button size.
+- Docs refreshed: 7 pages (incidents added), settings/mask/share/mark-read
+  documented in the README and integration guide.
+
+## [1.4.0] — 2026-07-27
+
+### Changed
+- Incidents page: **Clear resolved** → **Mark all read**. Incidents are no longer
+  deleted — the full history is kept and acknowledged entries render dimmed
+  (unread ones carry a `new` badge). The button shows the unread count.
+
+## [1.3.0] — 2026-07-27
+
+### Added
+- **Functional settings** (localStorage — the demo's stand-in for a backend):
+  default view & theme, a **mask mode** that hides IP / SSH / host / tunnel ids on
+  the Server & Edge cards (safe screen-sharing), **email subject/body templates**
+  (`{app} {status} {detail} {url} {time}`), and **tech-stack label overrides**
+  (`rails=Ruby on Rails`). Saved values apply on the dashboard.
+- **Share status** on the Incidents page — copy / X / LinkedIn / Facebook buttons
+  that post a one-line summary of the current status plus the status-page link.
+
 ## [1.2.0] — 2026-07-27
 
 ### Added

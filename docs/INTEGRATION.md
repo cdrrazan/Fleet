@@ -57,10 +57,23 @@ the same structures server-side and lets the JS handle interactions.
 | `health` | string | e.g. `"healthy"` |
 | `env` | string[] | env **key names** (never values) |
 | `worker` | bool | renders under Workers, no route |
+| `featured` | bool | pins the app to the Featured strip (max 2; first two apps if none flagged) |
 
 ### `server`, `system`, `edge`, `incidents`
-See `mock.js`. `incidents[]` items: `{ label, ago, open }` — `open:true` drives
-the active-incident banner and the sidebar/status indicators.
+See `mock.js`. `incidents[]` items: `{ app, label, kind, detail, since, ago, open }`
+— `open:true` drives the active-incident banner and marks the row live on the
+**incidents page**. A `read` flag (set by **Mark all read**) dims acknowledged
+rows without deleting them; `app` links an incident to its card's detail drawer.
+The share buttons on the incidents page compose a one-line summary from this list.
+
+### Settings (`localStorage`)
+The settings page persists to `localStorage`: `fleet-theme` / `fleet-view`, a
+`fleet-favorites` JSON array of featured app names (max 2, set by the star
+toggle on each card — authoritative over the data's `featured:true` flags once
+present), and a
+`fleet-settings` JSON `{ mask, recipient, emailSubject, emailBody, tech:{} }`.
+`fleet.js` reads it to mask IP / SSH / host / tunnel ids on the cards and to apply
+tech-stack label overrides. Swap this for your own backend settings if you like.
 
 ## Wiring the actions
 

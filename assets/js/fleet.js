@@ -14,7 +14,11 @@
   function esc(s) { return String(s).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]; }); }
   function humanize(n) { return n.split(/[-_ ]/).map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(" "); }
   var TECH = { rails: "Rails", django: "Django", next: "Next.js", node: "Node", sinatra: "Sinatra", static: "Static", mysql: "MySQL", postgres: "Postgres" };
-  function tech(s) { return TECH[s] || (s ? s[0].toUpperCase() + s.slice(1) : ""); }
+  // Panel settings persist in localStorage (the static demo's stand-in for
+  // ~/.roost/panel.json): mask mode + tech-stack label overrides.
+  function FS() { try { return JSON.parse(localStorage.getItem("fleet-settings") || "{}"); } catch (e) { return {}; } }
+  function maskv(v) { return FS().mask ? "•• hidden ••" : v; }
+  function tech(s) { var o = FS().tech || {}; if (o[s]) return o[s]; return TECH[s] || (s ? s[0].toUpperCase() + s.slice(1) : ""); }
   function pctOf(a) { return a.cap ? Math.round(a.mem / a.cap * 100) : 0; }
   function memColor(p) { return p >= 90 ? "bad" : p >= 70 ? "warn" : "ok"; }
   function memStr(a) { return a.cap ? (a.mem + "MiB / " + a.cap + "MiB") : ""; }
@@ -43,12 +47,17 @@
       else if (pctOf(a) >= 90) alerts.push({ level: "warn", text: humanize(a.name) + " memory at " + pctOf(a) + "%" });
     });
     var open = F.incidents.filter(function (i) { return i.open; });
+    // Featured: apps flagged featured (max 2); fall back to the first two
+    // non-worker apps so the section is never empty.
+    var real = apps.filter(function (a) { return !a.worker; });
+    var featured = real.filter(function (a) { return a.featured; }).slice(0, 2);
+    if (!featured.length) featured = real.slice(0, 2);
     return {
       total: total, running: running, stopped: total - running,
       runningPct: total ? Math.round(running / total * 100) : 0,
       memUsed: (used / 1024).toFixed(1) + "GiB", memCap: (cap / 1024).toFixed(1) + "GiB",
       memPct: cap ? Math.round(used / cap * 100) : 0,
-      groups: groups, alerts: alerts, open: open
+      groups: groups, alerts: alerts, open: open, featured: featured
     };
   }
 
@@ -56,6 +65,19 @@
   var ICO_GLOBE = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/></svg>';
   var ICO_WORKER = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/></svg>';
   var ICO_GH = '<svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M12 .5C5.7.5.5 5.7.5 12c0 5.1 3.3 9.4 7.9 10.9.6.1.8-.3.8-.6v-2c-3.2.7-3.9-1.5-3.9-1.5-.5-1.3-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.6-.3-5.3-1.3-5.3-5.7 0-1.3.5-2.3 1.2-3.1-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17 4.7 18 5 18 5c.6 1.6.2 2.8.1 3.1.8.8 1.2 1.8 1.2 3.1 0 4.4-2.7 5.4-5.3 5.7.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6 4.6-1.5 7.9-5.8 7.9-10.9C23.5 5.7 18.3.5 12 .5z"/></svg>';
+  var ICO_STAR = '<svg viewBox="0 0 24 24" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9 6.75 19.6l1-5.8L3.5 9.2l5.9-.9z"/></svg>';
+
+  /* ---------- favorites (max 2 featured; persisted like theme/view) ---------- */
+  var FAV_MAX = 2;
+  function favList() { try { var v = JSON.parse(localStorage.getItem("fleet-favorites")); return Array.isArray(v) ? v : null; } catch (e) { return null; } }
+  function saveFav() { try { localStorage.setItem("fleet-favorites", JSON.stringify(F.apps.filter(function (a) { return a.featured && !a.worker; }).map(function (a) { return a.name; }))); } catch (e) {} }
+  // On boot, a saved favorites list (if any) is authoritative over the mock
+  // defaults; with no saved list the data's own featured:true flags stand.
+  function applyFav() { var l = favList(); if (!l) return; F.apps.forEach(function (a) { a.featured = l.indexOf(a.name) > -1; }); }
+  function favBtn(a) {
+    return '<button class="favbtn' + (a.featured ? " on" : "") + '" data-fav="' + esc(a.name) + '" aria-pressed="' + (a.featured ? "true" : "false") +
+      '" title="' + (a.featured ? "Remove from featured" : "Add to featured") + '">' + ICO_STAR + "</button>";
+  }
 
   /* ---------- card ---------- */
   function card(a) {
@@ -86,7 +108,7 @@
       '<div class="srv-nm"><span class="dot ' + (running ? "run" : "stop") + '"></span><span class="srv-name">' + esc(humanize(a.name)) + "</span>" + pill + rchip + "</div>" +
       '<div class="srv-sub">' + sub + "</div>" + tags +
       "</div>" +
-      '<div class="srv-acts"><div class="seg">' +
+      '<div class="srv-acts">' + (a.worker ? "" : favBtn(a)) + '<div class="seg">' +
       '<button class="segbtn go" data-act="start" data-app="' + esc(a.name) + '"' + (running ? " disabled" : "") + ">Start</button>" +
       '<button class="segbtn st" data-act="stop" data-app="' + esc(a.name) + '"' + (running ? "" : " disabled") + ">Stop</button>" +
       "</div>" +
@@ -119,6 +141,37 @@
       '<div class="gcard indigo"><div class="gh"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="11" width="3.4" height="8" rx="1"/><rect x="10.3" y="6" width="3.4" height="13" rx="1"/><rect x="15.6" y="14" width="3.4" height="5" rx="1"/></svg></span> Memory by app</div><div class="spark">' + spark + '<div class="spark-tip" id="sparkTip" hidden></div></div><div class="sparkcap"><span>' + d.total + " apps</span><span>% of cap</span></div></div>";
   }
 
+  function featCard(a) {
+    var running = a.state === "running";
+    var pill = running ? '<span class="pill run">running</span>' : '<span class="pill stop">' + esc(a.state) + "</span>";
+    var rchip = running && a.http ? '<span class="rchip ' + (a.http === "200" ? "up" : "down") + '">' + (a.http === "200" ? "live · " + a.http : esc(a.http)) + "</span>" : "";
+    var sub = a.url ? '<a href="' + esc(a.url) + '" target="_blank" rel="noopener">' + esc(a.url) + "</a>" : "background worker";
+    var metrics = running ? '<div class="fc-metrics">' +
+      '<div class="fc-m"><i>CPU</i><b>' + a.cpu.toFixed(2) + "%</b></div>" +
+      (a.cap ? '<div class="fc-m"><i>MEM</i><b>' + esc(memStr(a)) + "</b></div>" : "") +
+      (a.up ? '<div class="fc-m"><i>UP</i><b>' + esc(a.up.replace(/^Up /, "")) + "</b></div>" : "") + "</div>"
+      : '<div class="fc-metrics"><div class="fc-m off">Stopped — no live metrics</div></div>';
+    return '<div class="featcard" data-app="' + esc(a.name) + '">' +
+      '<div class="fc-top">' +
+      '<span class="srv-ico" data-detail="' + esc(a.name) + '" title="View details" role="button" tabindex="0">' + (a.url ? ICO_GLOBE : ICO_WORKER) + "</span>" +
+      '<div class="srv-idb"><div class="srv-nm"><span class="dot ' + (running ? "run" : "stop") + '"></span><span class="srv-name">' + esc(humanize(a.name)) + "</span>" + pill + rchip + "</div>" +
+      '<div class="srv-sub">' + sub + "</div></div>" +
+      '<button class="favbtn on fc-star" data-fav="' + esc(a.name) + '" aria-pressed="true" title="Remove from featured">' + ICO_STAR + "</button>" +
+      "</div>" + metrics +
+      '<div class="fc-acts"><div class="seg">' +
+      '<button class="segbtn go" data-act="start" data-app="' + esc(a.name) + '"' + (running ? " disabled" : "") + ">Start</button>" +
+      '<button class="segbtn st" data-act="stop" data-app="' + esc(a.name) + '"' + (running ? "" : " disabled") + ">Stop</button></div>" +
+      '<button class="btn btn-sm" data-detail="' + esc(a.name) + '">View details</button></div>' +
+      "</div>";
+  }
+  function renderFeatured(d) {
+    var host = $("#featured"); if (!host) return;
+    if (!d.featured.length) { host.innerHTML = ""; return; }
+    host.innerHTML =
+      '<div class="feat-h"><h2><span class="fc-star">★</span> Featured <span class="csub">pinned apps at a glance</span></h2></div>' +
+      '<div class="feat-grid">' + d.featured.map(featCard).join("") + "</div>";
+  }
+
   function renderBanners(d) {
     var html = "";
     if (d.open.length) {
@@ -136,26 +189,27 @@
       '<div class="ov-bar"><div class="mlabel">Uptime <b>' + d.runningPct + '%</b></div><div class="bar"><span class="fill teal" style="width:' + d.runningPct + '%"></span></div></div>' +
       '<div class="ov-bar"><div class="mlabel">Memory <b>' + d.memPct + '%</b></div><div class="bar"><span class="fill amber" style="width:' + d.memPct + '%"></span></div></div>' +
       row("Docker", "connected") + row("Total apps", d.total) + row("Running", d.running) + row("Stopped", d.stopped) + row("Memory", d.memUsed + " / " + d.memCap);
-    var s = F.server;
+    var s = F.server, mask = FS().mask;
     $("#serverBody").innerHTML =
       '<div class="ov-bar"><div class="mlabel">Disk <b>' + s.diskPct + '%</b></div><div class="bar"><span class="fill ' + (s.diskPct >= 90 ? "bad" : s.diskPct >= 70 ? "warn" : "ok") + '" style="width:' + s.diskPct + '%"></span></div></div>' +
-      row("IP address", s.ip, true) + row("Host", s.host) + row("OS", s.os) + row("CPU / RAM", s.cores + " vCPU · " + s.ram) + row("Uptime", s.uptime) + row("Disk", s.diskUsed + " / " + s.diskCap) +
-      '<div class="sshbox"><code>ssh ' + esc(s.ssh) + '</code><button class="btn btn-sm" data-copy="ssh ' + esc(s.ssh) + '">Copy</button></div>';
+      row("IP address", maskv(s.ip), true) + row("Host", maskv(s.host)) + row("OS", s.os) + row("CPU / RAM", s.cores + " vCPU · " + s.ram) + row("Uptime", s.uptime) + row("Disk", s.diskUsed + " / " + s.diskCap) +
+      (mask ? '<div class="sshbox"><code>ssh •• hidden ••</code></div>'
+        : '<div class="sshbox"><code>ssh ' + esc(s.ssh) + '</code><button class="btn btn-sm" data-copy="ssh ' + esc(s.ssh) + '">Copy</button></div>');
     var e = F.edge;
     $("#edgeBody").innerHTML =
       row("Tunnel", e.tunnel + ' <span class="rchip up" style="margin-left:6px">outbound</span>') +
-      row("Tunnel ID", e.tunnelId, true) + row("Account", e.account, true) +
+      row("Tunnel ID", maskv(e.tunnelId), true) + row("Account", maskv(e.account), true) +
       row("Access", e.protected ? '<span class="tag fw">protected</span>' : '<span class="tag worker">public</span>') +
       row("Routes", e.hosts.length + " DNS") +
-      '<div class="edgehosts">' + e.hosts.map(function (h) { return "<code>" + esc(h) + "</code>"; }).join("") + "</div>";
+      (mask ? "" : '<div class="edgehosts">' + e.hosts.map(function (h) { return "<code>" + esc(h) + "</code>"; }).join("") + "</div>");
   }
 
   function renderSidebar() {
     // The sidebar block is for testing alerts only — incidents live on the
     // dedicated incidents page (sidebar → Monitoring → Incidents).
     $("#sideInc").innerHTML =
-      '<div class="si-h"><span class="navlabel" style="padding:0">Alerts</span></div>' +
-      '<form class="inline" data-testalert><button class="btn btn-sm" style="width:100%;justify-content:center">Test alert</button></form>';
+      '<div class="si-h"><span class="navlabel" style="padding:0">Alerts</span>' +
+      '<form class="inline" data-testalert><button class="btn btn-xs">Test alert</button></form></div>';
     var sy = F.system;
     $("#sideSys").innerHTML =
       '<div class="navlabel">System · docker</div>' +
@@ -167,27 +221,45 @@
 
   function renderIncidents(d) {
     var host = $("#incPage"); if (!host) return;
-    var resolved = F.incidents.filter(function (i) { return !i.open; }).length;
+    var unread = F.incidents.filter(function (i) { return !i.read; }).length;
     var actions =
-      (resolved ? '<form class="inline" data-clearincidents><button class="btn btn-sm" title="Remove resolved incidents from the history">Clear resolved (' + resolved + ")</button></form>" : "") +
+      (unread ? '<form class="inline" data-markread><button class="btn btn-sm" title="Acknowledge incidents — kept in history, just dimmed">Mark all read (' + unread + ")</button></form>" : "") +
       '<form class="inline" data-testalert><button class="btn btn-sm" title="Send a test alert">Test alert</button></form>';
     var body = F.incidents.length
       ? '<ul class="inclist">' + F.incidents.map(function (i) {
-          return '<li class="incrow ' + (i.open ? "open" : "resolved") + '"><span class="incdot"></span>' +
-            '<div class="incmain"><div class="inctop"><b>' + esc(i.label) + '</b> <span class="incago">' + esc(i.ago) + "</span></div>" +
+          return '<li class="incrow ' + (i.open ? "open" : "resolved") + (i.read ? " read" : " unread") + '"><span class="incdot"></span>' +
+            '<div class="incmain"><div class="inctop"><b>' + esc(i.label) + '</b> <span class="incago">' + esc(i.ago) + "</span>" + (i.read ? "" : '<span class="incnew">new</span>') + "</div>" +
             '<div class="incsub">' + esc(i.detail) + " · since " + esc(i.since) + "</div></div>" +
             '<span class="incbadge ' + (i.open ? "bad" : "ok") + '">' + (i.open ? "open" : "resolved") + "</span></li>";
         }).join("") + "</ul>"
       : '<div class="allclear"><span class="ico">✓</span> No incidents recorded — everything has been healthy.</div>';
+    var share =
+      '<div class="inc-share" data-summary="' + esc(incidentSummary(d)) + '">' +
+      '<span class="csub">Share status</span>' +
+      '<button class="btn btn-sm" data-share="copy" title="Copy the status summary + link">⧉ Copy</button>' +
+      '<button class="btn btn-sm" data-share="x" title="Post to X">𝕏</button>' +
+      '<button class="btn btn-sm" data-share="linkedin" title="Share on LinkedIn">in</button>' +
+      '<button class="btn btn-sm" data-share="facebook" title="Share on Facebook">f</button>' +
+      '<span class="inc-summary-preview">' + esc(incidentSummary(d)) + "</span></div>";
     host.innerHTML =
       '<section class="card"><div class="card-h"><h2>🔔 Incidents <span class="csub">' +
-      (d.open.length ? d.open.length + " active now" : "all clear") + '</span></h2><div class="inc-actions">' + actions + "</div></div>" + body + "</section>";
+      (d.open.length ? d.open.length + " active now" : "all clear") + '</span></h2><div class="inc-actions">' + actions + "</div></div>" + share + body + "</section>";
+  }
+
+  // incidentSummary composes the one-line status blurb the share buttons post.
+  function incidentSummary(d) {
+    if (!d.open.length) {
+      return "🟢 All systems operational — " + d.running + "/" + d.total + " services up.";
+    }
+    var parts = d.open.map(function (i) { return i.label + " (" + i.ago + ")"; });
+    return "🔴 Fleet: " + d.open.length + " service" + (d.open.length === 1 ? "" : "s") + " affected — " + parts.join(", ") + ".";
   }
 
   function renderAll() {
     var d = derive();
     if ($("#alertHost")) renderBanners(d);
     if ($("#graphs")) renderGraphs(d);
+    if ($("#featured")) renderFeatured(d);
     if ($("#applist")) renderApps(d);
     if ($("#ovBody")) renderRail(d);
     if ($("#sideInc")) renderSidebar();
@@ -256,6 +328,21 @@
     renderAll();
   });
 
+  /* ---------- favorite / unfavorite (demo: mutate model + localStorage) ---------- */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-fav]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    var a = F.apps.find(function (x) { return x.name === b.dataset.fav; }); if (!a) return;
+    if (!a.featured) {
+      var n = F.apps.filter(function (x) { return x.featured && !x.worker; }).length;
+      if (n >= FAV_MAX) { toast("Featured is limited to " + FAV_MAX + " apps — unfeature one first"); return; }
+    }
+    a.featured = !a.featured;
+    saveFav();
+    renderAll();
+    toast(a.featured ? humanize(a.name) + " added to featured" : humanize(a.name) + " removed from featured");
+  });
+
   /* ---------- detail drawer ---------- */
   var drawer = $("#drawer");
   function openDrawer(name) {
@@ -291,13 +378,30 @@
     setTimeout(function () { btn.innerHTML = "✓ Sent (demo)"; setTimeout(function () { btn.disabled = false; btn.innerHTML = orig; btn._b = 0; }, 1800); }, 900);
   }, true);
 
-  /* ---------- clear resolved incidents ---------- */
+  /* ---------- mark incidents read (history is kept, just dimmed) ---------- */
   document.addEventListener("submit", function (e) {
-    var f = e.target; if (!f || !f.hasAttribute("data-clearincidents")) return;
+    var f = e.target; if (!f || !f.hasAttribute("data-markread")) return;
     e.preventDefault();
-    F.incidents = F.incidents.filter(function (i) { return i.open; });
+    F.incidents.forEach(function (i) { i.read = true; });
     renderAll();
   }, true);
+
+  /* ---------- share status summary ---------- */
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest("[data-share]"); if (!b) return;
+    var box = b.closest(".inc-share"), summary = box ? box.dataset.summary : "";
+    var pageUrl = location.origin + location.pathname.replace(/[^/]*$/, "") + "status.html";
+    var enc = encodeURIComponent, text = summary + " " + pageUrl, url;
+    if (b.dataset.share === "copy") {
+      var done = function () { var t = b.innerHTML; b.innerHTML = "✓ Copied"; setTimeout(function () { b.innerHTML = t; }, 1200); };
+      if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done).catch(function () {}); } else { done(); }
+      return;
+    }
+    if (b.dataset.share === "x") url = "https://twitter.com/intent/tweet?text=" + enc(text);
+    else if (b.dataset.share === "linkedin") url = "https://www.linkedin.com/sharing/share-offsite/?url=" + enc(pageUrl);
+    else if (b.dataset.share === "facebook") url = "https://www.facebook.com/sharer/sharer.php?u=" + enc(pageUrl) + "&quote=" + enc(summary);
+    if (url) window.open(url, "_blank", "noopener,noreferrer,width=600,height=520");
+  });
 
   /* ---------- command palette ---------- */
   var pal = $("#palette"), palQ = $("#pal-q"), palList = $("#pal-list"), palItems = [], palShown = [], palSel = 0;
@@ -380,5 +484,6 @@
   document.addEventListener("visibilitychange", function () { if (!document.hidden) jitter(); });
 
   /* ---------- boot ---------- */
+  applyFav();
   renderAll();
 })();
