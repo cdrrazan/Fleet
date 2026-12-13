@@ -9,6 +9,14 @@
     document.documentElement.dataset.theme = d;
     try { localStorage.setItem("fleet-theme", d); } catch (e) {}
   });
+  /**
+   * Wires a panel collapse button: toggles `data-<key>="off"` on <html> and
+   * remembers the choice so theme.js can restore it before paint.
+   * @param {string} id Button element id.
+   * @param {string} key Dataset key on <html> ("side" or "rail").
+   * @param {string} store localStorage key.
+   * @returns {void}
+   */
   function collapser(id, key, store) {
     var b = $("#" + id), r = document.documentElement; if (!b) return;
     var sync = function () { b.classList.toggle("on", r.dataset[key] === "off"); }; sync();

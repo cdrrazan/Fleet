@@ -28,6 +28,10 @@
   }, { passive: true });
 
   // ---- app-bar elevation on scroll ---------------------------------------
+  /**
+   * Adds `.scrolled` to the top bar once <main> scrolls, so it gains elevation.
+   * @returns {void}
+   */
   function wireAppBar() {
     var bar = document.querySelector(".topbar");
     var scroller = document.querySelector("main");

@@ -31,7 +31,8 @@ window.FLEET = {
   edge: { tunnel: "edge-tunnel", tunnelId: "b3f9a1c8d2e4", account: "9a1f0c7e", protected: true,
           hosts: ["*.example.com", "*.app.example.com", "*.cdn.example.com"] },
 
-  // newest first; open incidents have resolved:null
+  // Newest first. `open: true` marks a live incident (drives the banner);
+  // `read` is added at runtime by "Mark all read".
   incidents: [
     { app: "legacy-api", label: "Legacy Api", kind: "down",     detail: "exited", since: "Jul 26 09:02", ago: "down 8m", open: true },
     { app: "crm",        label: "Crm",        kind: "degraded", detail: "up but returning HTTP 502", since: "Jul 26 08:47", ago: "down 23m", open: true },
