@@ -22,7 +22,6 @@
   function pctOf(a) { return a.cap ? Math.round(a.mem / a.cap * 100) : 0; }
   function memColor(p) { return p >= 90 ? "bad" : p >= 70 ? "warn" : "ok"; }
   function memStr(a) { return a.cap ? (a.mem + "MiB / " + a.cap + "MiB") : ""; }
-  function healthy(a) { return a.state === "running" && (!a.http || a.http === "200"); }
   var $ = function (s, r) { return (r || document).querySelector(s); };
 
   /* ---------- derived model ---------- */
