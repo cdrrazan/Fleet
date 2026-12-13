@@ -1,0 +1,48 @@
+name: Bug report
+description: Something in the template looks or behaves wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report this. A screenshot helps a lot.
+  - type: dropdown
+    id: page
+    attributes:
+      label: Page
+      options:
+        - Dashboard (index.html)
+        - Incidents (incidents.html)
+        - Status (status.html)
+        - Login (login.html)
+        - Settings (settings.html)
+        - Components (components.html)
+        - Offline (offline.html)
+        - 404 (404.html)
+        - All / shared chrome
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      options: [Light, Dark, Both]
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and OS
+      placeholder: e.g. Firefox 133 on macOS 15
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: Console errors
+      description: Anything in the browser dev-tools console.
+      render: text
