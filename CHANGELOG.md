@@ -2,6 +2,33 @@
 
 All notable changes to Fleet are documented here. Format: [Keep a Changelog](https://keepachangelog.com/); versioning: [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Repo standards: `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`,
+  issue forms, PR template, `CODEOWNERS`, `.editorconfig`, `.gitattributes`.
+- Dev-only lint tooling (`package.json`, ESLint 9, `npm run lint` / `check`)
+  and a CI workflow that runs both on every push and pull request. The
+  template itself still needs no install.
+- Dependabot for npm and GitHub Actions.
+- `docs/ARCHITECTURE.md` and `docs/CONFIGURATION.md` (every data key,
+  `localStorage` key and URL parameter).
+- JSDoc on the `fleet.js` engine and the `chrome.js` / `md3.js` helpers.
+
+### Changed
+- README rewritten: badges, 8 pages, MD3 rebrand steps, architecture diagram,
+  deploy and development sections, docs index.
+- Customization guide updated for the MD3 token system (`--brand` is an alias
+  of `--md-primary`).
+
+### Fixed
+- Live-demo links and `og:url` / `og:image` / `twitter:image` meta pointed at
+  `cdrrazan.github.io/Fleet`, which returns 404; they now use
+  `fleet.theme.rsynk.com`.
+
+### Removed
+- Unused `healthy()` helper in `fleet.js`.
+
 ## [1.7.0] — 2026-07-31
 
 ### Added
