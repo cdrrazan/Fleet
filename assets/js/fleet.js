@@ -11,21 +11,73 @@
   var F = window.FLEET;
 
   /* ---------- helpers ---------- */
+  /**
+   * Escapes a value for safe interpolation into HTML text or a quoted attribute.
+   * Every string that comes from window.FLEET must pass through this.
+   * @param {*} s Value to escape (coerced to string).
+   * @returns {string} HTML-safe string.
+   */
   function esc(s) { return String(s).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]; }); }
+  /**
+   * Turns a machine slug into a display name: "billing-worker" → "Billing Worker".
+   * @param {string} n Slug split on "-", "_" or space.
+   * @returns {string}
+   */
   function humanize(n) { return n.split(/[-_ ]/).map(function (w) { return w ? w[0].toUpperCase() + w.slice(1) : w; }).join(" "); }
   var TECH = { rails: "Rails", django: "Django", next: "Next.js", node: "Node", sinatra: "Sinatra", static: "Static", mysql: "MySQL", postgres: "Postgres" };
+  /**
+   * Reads the settings saved by settings.html.
+   * @returns {{mask?: boolean, tech?: Object<string,string>, recipient?: string,
+   *   emailSubject?: string, emailBody?: string}} Parsed `fleet-settings`, or `{}`
+   *   when missing, unparsable or localStorage is unavailable.
+   */
   // Panel settings persist in localStorage (the static demo's stand-in for
   // ~/.roost/panel.json): mask mode + tech-stack label overrides.
   function FS() { try { return JSON.parse(localStorage.getItem("fleet-settings") || "{}"); } catch (e) { return {}; } }
+  /**
+   * Hides a sensitive value (IP, host, tunnel id) when mask mode is on.
+   * @param {string} v Value to show.
+   * @returns {string} `v`, or a fixed placeholder in mask mode.
+   */
   function maskv(v) { return FS().mask ? "•• hidden ••" : v; }
+  /**
+   * Display label for a framework / database key. A user override from
+   * Settings wins, then the built-in TECH map, then the key capitalised.
+   * @param {string} s Key such as "rails" or "postgres".
+   * @returns {string} Label, or "" for an empty key.
+   */
   function tech(s) { var o = FS().tech || {}; if (o[s]) return o[s]; return TECH[s] || (s ? s[0].toUpperCase() + s.slice(1) : ""); }
+  /**
+   * Memory use as a whole percentage of the app's cap.
+   * @param {{mem: number, cap: number}} a App record.
+   * @returns {number} 0–100, or 0 when the app has no cap.
+   */
   function pctOf(a) { return a.cap ? Math.round(a.mem / a.cap * 100) : 0; }
+  /**
+   * Maps a usage percentage to a bar color class.
+   * @param {number} p Percentage.
+   * @returns {"ok"|"warn"|"bad"} `warn` from 70%, `bad` from 90%.
+   */
   function memColor(p) { return p >= 90 ? "bad" : p >= 70 ? "warn" : "ok"; }
+  /**
+   * "305MiB / 512MiB" label for an app's memory.
+   * @param {{mem: number, cap: number}} a App record.
+   * @returns {string} Label, or "" when the app has no cap.
+   */
   function memStr(a) { return a.cap ? (a.mem + "MiB / " + a.cap + "MiB") : ""; }
-  function healthy(a) { return a.state === "running" && (!a.http || a.http === "200"); }
   var $ = function (s, r) { return (r || document).querySelector(s); };
 
   /* ---------- derived model ---------- */
+  /**
+   * Builds the view model every renderer reads from window.FLEET.
+   * Workers are left out of totals, alerts and Featured: they have no route,
+   * so "up" and HTTP status don't apply to them.
+   * @returns {{total: number, running: number, stopped: number, runningPct: number,
+   *   memUsed: string, memCap: string, memPct: number,
+   *   groups: Array<{title: string, apps: Object[]}>,
+   *   alerts: Array<{level: "warn"|"bad", text: string}>,
+   *   open: Object[], featured: Object[]}}
+   */
   function derive() {
     var apps = F.apps, total = 0, running = 0, used = 0, cap = 0;
     apps.forEach(function (a) {
@@ -69,17 +121,41 @@
 
   /* ---------- favorites (max 2 featured; persisted like theme/view) ---------- */
   var FAV_MAX = 2;
+  /**
+   * Saved featured-app names.
+   * @returns {string[]|null} The `fleet-favorites` array, or null if none is
+   *   saved (so the data's own `featured` flags apply).
+   */
   function favList() { try { var v = JSON.parse(localStorage.getItem("fleet-favorites")); return Array.isArray(v) ? v : null; } catch (e) { return null; } }
+  /**
+   * Persists the names of the currently featured, non-worker apps.
+   * @returns {void}
+   */
   function saveFav() { try { localStorage.setItem("fleet-favorites", JSON.stringify(F.apps.filter(function (a) { return a.featured && !a.worker; }).map(function (a) { return a.name; }))); } catch (e) {} }
+  /**
+   * Applies the saved favorites to F.apps on boot.
+   * @returns {void}
+   */
   // On boot, a saved favorites list (if any) is authoritative over the mock
   // defaults; with no saved list the data's own featured:true flags stand.
   function applyFav() { var l = favList(); if (!l) return; F.apps.forEach(function (a) { a.featured = l.indexOf(a.name) > -1; }); }
+  /**
+   * Star toggle markup for an app card.
+   * @param {Object} a App record.
+   * @returns {string} HTML.
+   */
   function favBtn(a) {
     return '<button class="favbtn' + (a.featured ? " on" : "") + '" data-fav="' + esc(a.name) + '" aria-pressed="' + (a.featured ? "true" : "false") +
       '" title="' + (a.featured ? "Remove from featured" : "Add to featured") + '">' + ICO_STAR + "</button>";
   }
 
   /* ---------- card ---------- */
+  /**
+   * Markup for one app card in the Applications list: status pill,
+   * reachability chip, tags, start/stop, kebab menu, memory bar and metrics.
+   * @param {Object} a App record (see the data contract in docs/INTEGRATION.md).
+   * @returns {string} HTML.
+   */
   function card(a) {
     var running = a.state === "running", pct = pctOf(a), memc = memColor(pct);
     var pill = running ? '<span class="pill run">running</span>' : '<span class="pill stop">' + esc(a.state) + "</span>";
@@ -121,6 +197,11 @@
   }
 
   /* ---------- renderers ---------- */
+  /**
+   * Renders the grouped Applications list and the "x/y up" counter.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderApps(d) {
     var html = d.groups.map(function (g) {
       var slug = g.title.toLowerCase().replace(/ /g, "-");
@@ -130,6 +211,12 @@
     $("#upCount").textContent = d.running + "/" + d.total + " up";
   }
 
+  /**
+   * Renders the three stat gauges: fleet status donut, memory donut and the
+   * per-app memory sparkline.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderGraphs(d) {
     var spark = F.apps.map(function (a) {
       var p = pctOf(a);
@@ -141,6 +228,11 @@
       '<div class="gcard indigo"><div class="gh"><span class="mi"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="21" x2="21" y2="21"/><rect x="5" y="11" width="3.4" height="8" rx="1"/><rect x="10.3" y="6" width="3.4" height="13" rx="1"/><rect x="15.6" y="14" width="3.4" height="5" rx="1"/></svg></span> Memory by app</div><div class="spark">' + spark + '<div class="spark-tip" id="sparkTip" hidden></div></div><div class="sparkcap"><span>' + d.total + " apps</span><span>% of cap</span></div></div>";
   }
 
+  /**
+   * Markup for one card in the Featured strip.
+   * @param {Object} a App record.
+   * @returns {string} HTML.
+   */
   function featCard(a) {
     var running = a.state === "running";
     var pill = running ? '<span class="pill run">running</span>' : '<span class="pill stop">' + esc(a.state) + "</span>";
@@ -164,6 +256,11 @@
       '<button class="btn btn-sm" data-detail="' + esc(a.name) + '">View details</button></div>' +
       "</div>";
   }
+  /**
+   * Renders the Featured strip, or clears it when nothing is featured.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderFeatured(d) {
     var host = $("#featured"); if (!host) return;
     if (!d.featured.length) { host.innerHTML = ""; return; }
@@ -172,6 +269,11 @@
       '<div class="feat-grid">' + d.featured.map(featCard).join("") + "</div>";
   }
 
+  /**
+   * Renders the active-incident banner and the per-app alert list.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderBanners(d) {
     var html = "";
     if (d.open.length) {
@@ -183,7 +285,20 @@
     $("#alertHost").innerHTML = html;
   }
 
+  /**
+   * One key/value row in the info rail.
+   * @param {string} k Label.
+   * @param {string|number} v Value (HTML allowed; callers escape data).
+   * @param {boolean} [mono] Render the value in the monospace font.
+   * @returns {string} HTML.
+   */
   function row(k, v, mono) { return '<div class="ov-row"><span class="k">' + k + '</span><span class="v' + (mono ? " mono" : "") + '">' + v + "</span></div>"; }
+  /**
+   * Renders the right-hand info rail: overview, server and edge/tunnel cards.
+   * Mask mode hides IP, host, SSH, tunnel id, account and route hostnames.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderRail(d) {
     $("#ovBody").innerHTML =
       '<div class="ov-bar"><div class="mlabel">Uptime <b>' + d.runningPct + '%</b></div><div class="bar"><span class="fill teal" style="width:' + d.runningPct + '%"></span></div></div>' +
@@ -204,6 +319,10 @@
       (mask ? "" : '<div class="edgehosts">' + e.hosts.map(function (h) { return "<code>" + esc(h) + "</code>"; }).join("") + "</div>");
   }
 
+  /**
+   * Renders the sidebar Alerts box and the Docker system summary.
+   * @returns {void}
+   */
   function renderSidebar() {
     // The sidebar block is for testing alerts only — incidents live on the
     // dedicated incidents page (sidebar → Monitoring → Incidents).
@@ -219,6 +338,12 @@
       '<div class="ss-row"><span>Reclaimable</span><b>' + sy.reclaimable + "</b></div>";
   }
 
+  /**
+   * Renders the incidents page: header actions, share bar and the full
+   * open/resolved history. No-op on pages without `#incPage`.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {void}
+   */
   function renderIncidents(d) {
     var host = $("#incPage"); if (!host) return;
     var unread = F.incidents.filter(function (i) { return !i.read; }).length;
@@ -246,7 +371,11 @@
       (d.open.length ? d.open.length + " active now" : "all clear") + '</span></h2><div class="inc-actions">' + actions + "</div></div>" + share + body + "</section>";
   }
 
-  // incidentSummary composes the one-line status blurb the share buttons post.
+  /**
+   * Composes the one-line status blurb the share buttons post.
+   * @param {ReturnType<typeof derive>} d View model.
+   * @returns {string} "All systems operational" line, or the affected services.
+   */
   function incidentSummary(d) {
     if (!d.open.length) {
       return "🟢 All systems operational — " + d.running + "/" + d.total + " services up.";
@@ -255,6 +384,12 @@
     return "🔴 Fleet: " + d.open.length + " service" + (d.open.length === 1 ? "" : "s") + " affected — " + parts.join(", ") + ".";
   }
 
+  /**
+   * Re-renders every section present on the current page, then re-attaches
+   * the handlers that live on rendered nodes. Cheap enough to call on every
+   * data change and every live tick.
+   * @returns {void}
+   */
   function renderAll() {
     var d = derive();
     if ($("#alertHost")) renderBanners(d);
@@ -269,10 +404,19 @@
 
   /* ---------- interactions attached to freshly-rendered nodes ---------- */
   var view = localStorage.getItem("fleet-view") || "list", cat = "";
+  /**
+   * Applies the list/grid view choice to every app group and the view buttons.
+   * @returns {void}
+   */
   function applyView() {
     document.querySelectorAll(".glist").forEach(function (e) { e.classList.toggle("grid", view === "grid"); });
     document.querySelectorAll("[data-view]").forEach(function (b) { b.classList.toggle("active", b.dataset.view === view); });
   }
+  /**
+   * Shows or hides app cards from the search box, the status chips and the
+   * sidebar category, and fills the empty-state message when nothing matches.
+   * @returns {void}
+   */
   function applyFilter() {
     var sfEl = document.querySelector("#statusfilter .chip-btn.on");
     var q = ($("#q") ? $("#q").value : "").toLowerCase(), sf = sfEl ? sfEl.dataset.val : "all";
@@ -298,6 +442,11 @@
       }
     }
   }
+  /**
+   * Hover tooltip for the memory sparkline. Bound once per sparkline node
+   * (guarded by `_s`) because renderAll replaces the markup on each tick.
+   * @returns {void}
+   */
   function attachSpark() {
     var spark = $(".spark"); if (!spark || spark._s) return; spark._s = 1;
     spark.addEventListener("mousemove", function (ev) {
@@ -310,12 +459,20 @@
     });
     spark.addEventListener("mouseleave", function () { var t = $("#sparkTip"); if (t) t.hidden = true; spark.querySelectorAll(".sb.hot").forEach(function (x) { x.classList.remove("hot"); }); });
   }
+  /**
+   * Click-to-copy for `[data-copy]` buttons, bound once per node.
+   * @returns {void}
+   */
   function attachCopy() {
     document.querySelectorAll("[data-copy]").forEach(function (b) {
       if (b._c) return; b._c = 1;
       b.addEventListener("click", function () { (navigator.clipboard ? navigator.clipboard.writeText(b.dataset.copy) : Promise.reject()).then(function () { var t = b.textContent; b.textContent = "Copied"; setTimeout(function () { b.textContent = t; }, 1200); }).catch(function () {}); });
     });
   }
+  /**
+   * Re-applies view, filter and per-node handlers after a render.
+   * @returns {void}
+   */
   function attachDynamic() { applyView(); applyFilter(); attachSpark(); attachCopy(); }
 
   /* ---------- start / stop / remove (demo: mutate model) ---------- */
@@ -345,6 +502,12 @@
 
   /* ---------- detail drawer ---------- */
   var drawer = $("#drawer");
+  /**
+   * Fills and opens the detail drawer for one app: status grid, env key
+   * names, that app's incident history and sample logs.
+   * @param {string} name App slug.
+   * @returns {void}
+   */
   function openDrawer(name) {
     var a = F.apps.find(function (x) { return x.name === name; }); if (!a || !drawer) return;
     document.querySelectorAll("details.menu[open]").forEach(function (d) { d.removeAttribute("open"); });
@@ -407,6 +570,11 @@
   var pal = $("#palette"), palQ = $("#pal-q"), palList = $("#pal-list"), palItems = [], palShown = [], palSel = 0;
   var PI_APP = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
   var PI_ACT = '<svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>';
+  /**
+   * Builds the command-palette entries: bulk/theme/panel actions plus one
+   * "details" entry per app.
+   * @returns {Array<{label: string, kind: "Action"|"App", act: Function}>}
+   */
   function palBuild() {
     var items = [
       { label: "Start all apps", kind: "Action", act: function () { F.apps.forEach(function (a) { if (a.state !== "running") { a.state = "running"; a.http = a.worker ? "" : "200"; a.up = "Up 1 min"; a.cpu = 1; a.mem = Math.round(a.cap * 0.3); } }); renderAll(); } },
@@ -418,13 +586,32 @@
     F.apps.forEach(function (a) { items.push({ label: humanize(a.name) + " — details", kind: "App", act: function () { openDrawer(a.name); } }); });
     return items;
   }
+  /**
+   * Filters palette entries by substring and renders the list.
+   * @param {string} term Search text.
+   * @returns {void}
+   */
   function palRender(term) {
     term = (term || "").toLowerCase();
     palShown = palItems.filter(function (it) { return it.label.toLowerCase().indexOf(term) > -1; }); palSel = 0;
     palList.innerHTML = palShown.length ? palShown.map(function (it, i) { return '<li data-i="' + i + '" class="' + (i === 0 ? "sel" : "") + '"><span class="pi">' + (it.kind === "App" ? PI_APP : PI_ACT) + "</span>" + esc(it.label) + '<span class="pk">' + it.kind + "</span></li>"; }).join("") : '<div class="pal-empty">No matches</div>';
   }
+  /**
+   * Rebuilds the entries (apps may have changed) and opens the palette.
+   * @returns {void}
+   */
   function palOpen() { palItems = palBuild(); palRender(""); if (pal.showModal) pal.showModal(); setTimeout(function () { palQ.value = ""; palQ.focus(); }, 20); }
+  /**
+   * Moves the palette selection, wrapping at both ends.
+   * @param {1|-1} dir Direction.
+   * @returns {void}
+   */
   function palMove(dir) { if (!palShown.length) return; palSel = (palSel + dir + palShown.length) % palShown.length; Array.prototype.forEach.call(palList.children, function (li, i) { li.classList.toggle("sel", i === palSel); if (i === palSel && li.scrollIntoView) li.scrollIntoView({ block: "nearest" }); }); }
+  /**
+   * Closes the palette and runs the chosen entry.
+   * @param {number} i Index into the visible entries.
+   * @returns {void}
+   */
   function palRun(i) { var it = palShown[i]; if (!it) return; pal.close(); it.act(); }
   document.addEventListener("keydown", function (e) { if ((e.metaKey || e.ctrlKey) && (e.key === "k" || e.key === "K")) { e.preventDefault(); if (pal && pal.open) pal.close(); else if (pal) palOpen(); } });
   if (palQ) { palQ.addEventListener("input", function () { palRender(palQ.value); }); palQ.addEventListener("keydown", function (e) { if (e.key === "ArrowDown") { e.preventDefault(); palMove(1); } else if (e.key === "ArrowUp") { e.preventDefault(); palMove(-1); } else if (e.key === "Enter") { e.preventDefault(); palRun(palSel); } }); }
@@ -446,11 +633,24 @@
   document.querySelectorAll(".navf").forEach(function (a) { a.addEventListener("click", function (e) { if (!document.querySelector(".group")) return; /* off-dashboard (e.g. incidents page) → follow href home */ e.preventDefault(); cat = a.dataset.cat; document.querySelectorAll(".navf").forEach(function (x) { x.classList.toggle("active", x === a); }); applyFilter(); document.body.classList.remove("nav-open"); }); });
   document.addEventListener("click", function (e) { document.querySelectorAll("details.menu[open]").forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute("open"); }); });
   (function () { var tb = $("#themebtn"); if (tb) tb.addEventListener("click", function () { var dk = document.documentElement.dataset.theme === "dark" ? "light" : "dark"; document.documentElement.dataset.theme = dk; try { localStorage.setItem("fleet-theme", dk); } catch (e) {} }); })();
+  /**
+   * Wires a panel collapse button: toggles `data-<key>="off"` on <html> and
+   * remembers the choice so theme.js can restore it before paint.
+   * @param {string} id Button element id.
+   * @param {string} key Dataset key on <html> ("side" or "rail").
+   * @param {string} store localStorage key.
+   * @returns {void}
+   */
   function collapser(id, key, store) { var b = $("#" + id), r = document.documentElement; if (!b) return; var sync = function () { b.classList.toggle("on", r.dataset[key] === "off"); }; sync(); b.addEventListener("click", function () { var off = r.dataset[key] === "off"; if (off) delete r.dataset[key]; else r.dataset[key] = "off"; try { localStorage.setItem(store, off ? "on" : "off"); } catch (e) {} sync(); }); }
   collapser("sidetgl", "side", "fleet-side"); collapser("railtgl", "rail", "fleet-rail");
   (function () { var bg = $("#burger"); if (bg) bg.addEventListener("click", function () { document.body.classList.toggle("nav-open"); }); })();
 
   /* ---------- topbar bulk actions + toast ---------- */
+  /**
+   * Shows a short-lived toast message.
+   * @param {string} msg Text (set via textContent, so no escaping needed).
+   * @returns {void}
+   */
   function toast(msg) {
     var t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
     document.body.appendChild(t); requestAnimationFrame(function () { t.classList.add("in"); });
@@ -469,6 +669,12 @@
   (function () { var n = $("#newapp"); if (n) n.addEventListener("click", function () { toast("New-app flow is disabled in the static demo"); }); })();
 
   /* ---------- live updating metrics ---------- */
+  /**
+   * Demo stand-in for live data: nudges CPU and memory of running apps and
+   * re-renders. Skips while the tab is hidden, a dialog or menu is open, or
+   * the search box has focus, so it never yanks the UI from under the user.
+   * @returns {void}
+   */
   function jitter() {
     if (document.hidden || document.querySelector("dialog[open]") || document.querySelector("details.menu[open]")) return;
     if (document.activeElement && document.activeElement.id === "q") return;

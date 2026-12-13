@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest a page, component or improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see?
+      description: Sketches or links to similar dashboards are welcome.
+    validations:
+      required: true
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Fits the template?
+      options:
+        - label: Works without a build step or framework (Fleet stays vanilla HTML/CSS/JS)
