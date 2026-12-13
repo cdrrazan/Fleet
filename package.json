@@ -1,0 +1,26 @@
+{
+  "name": "fleet-dashboard",
+  "version": "1.7.0",
+  "private": true,
+  "description": "A premium, zero-build admin dashboard for self-hosted app fleets. Dev tooling only: the template itself needs no install.",
+  "license": "MIT",
+  "author": "Rajan Bhattarai (https://github.com/cdrrazan)",
+  "homepage": "https://fleet.theme.rsynk.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cdrrazan/Fleet.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "check": "node scripts/check-js.mjs",
+    "serve": "python3 -m http.server 8080"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "globals": "^15.14.0"
+  }
+}
