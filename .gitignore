@@ -5,3 +5,20 @@ pro/
 # junk
 .DS_Store
 Thumbs.db
+
+# Node (dev-only lint tooling; the template itself needs no install)
+node_modules/
+npm-debug.log*
+
+# Env files: never commit secrets
+.env
+.env.*
+!.env.example
+
+# Editors
+.idea/
+.vscode/
+*.swp
+
+# Personal Claude Code overrides
+CLAUDE.local.md
